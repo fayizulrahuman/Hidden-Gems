@@ -4,18 +4,23 @@ const mongoose = require('mongoose');
 const multer = require('multer');
 const cloudinary = require('cloudinary').v2;
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
+const cors = require('cors'); // ADDED CORS
 
 const { initializeApp, cert, getApps } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
 
 const app = express();
 
-// --- 1. CONNECT TO MONGODB ---
+// --- 1. CORS SETUP (ALLOWS VERCEL TO TALK TO RENDER) ---
+app.use(cors()); // Allows all origins for now. You can restrict this later.
+app.use(express.json({ limit: '1mb' }));
+
+// --- 2. CONNECT TO MONGODB ---
 mongoose.connect(process.env.MONGO_URI)
   .then(() => console.log('✅ Connected to MongoDB'))
   .catch(err => console.error('❌ MongoDB connection error:', err));
 
-// --- 2. INITIALIZE FIREBASE ADMIN ---
+// --- 3. INITIALIZE FIREBASE ADMIN ---
 if (getApps().length === 0) {
   try {
     initializeApp({
@@ -28,7 +33,7 @@ if (getApps().length === 0) {
   } catch (error) { console.error('❌ Firebase Admin Init Error:', error.message); }
 }
 
-// --- 3. SETUP CLOUDINARY ---
+// --- 4. SETUP CLOUDINARY ---
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
@@ -41,7 +46,7 @@ const storage = new CloudinaryStorage({
 });
 const upload = multer({ storage: storage, limits: { fileSize: 10 * 1024 * 1024 } });
 
-// --- 4. DATABASE SCHEMAS ---
+// --- 5. DATABASE SCHEMAS ---
 const UserSchema = new mongoose.Schema({
   firebaseUid: { type: String, required: true, unique: true, index: true },
   name: String, 
@@ -74,11 +79,7 @@ const User = mongoose.model('User', UserSchema);
 const Gem = mongoose.model('Gem', GemSchema);
 const Notification = mongoose.model('Notification', NotificationSchema);
 
-// --- 5. MIDDLEWARE & HELPERS ---
-app.use(express.json({ limit: '1mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
-app.get('/config.js', (q, r) => r.type('js').send('window.CFG={};'));
-
+// --- 6. MIDDLEWARE & HELPERS ---
 const pub = u => ({ id: u._id, name: u.name, email: u.email, favs: u.favs, trips: u.trips });
 const formatGem = g => { const obj = g.toObject(); obj.id = obj._id; delete obj._id; delete obj.__v; return obj; };
 
@@ -92,7 +93,7 @@ const getDistanceFromLatLonInKm = (lat1, lon1, lat2, lon2) => {
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)); return R * c;
 };
 
-// --- 6. FIREBASE AUTH MIDDLEWARE ---
+// --- 7. FIREBASE AUTH MIDDLEWARE ---
 const firebaseAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) return res.status(401).json({ error: 'Missing authorization header' });
@@ -110,7 +111,7 @@ const firebaseAuth = async (req, res, next) => {
   } catch (err) { res.status(401).json({ error: 'Auth failed: ' + err.message }); }
 };
 
-// --- 7. USER ROUTES ---
+// --- 8. USER ROUTES ---
 app.get('/api/me', firebaseAuth, (req, res) => res.json({ user: pub(req.dbUser) }));
 app.put('/api/me', firebaseAuth, async (req, res) => {
   if (req.body.name) req.dbUser.name = String(req.body.name).slice(0, 60);
@@ -122,7 +123,7 @@ app.post('/api/me/:k(favs|trips)/:id', firebaseAuth, async (req, res) => {
   await req.dbUser.save(); res.json({ user: pub(req.dbUser) });
 });
 
-// --- 8. LEADERBOARD ROUTE ---
+// --- 9. LEADERBOARD ROUTE ---
 app.get('/api/leaderboard', async (req, res) => {
   try {
     const users = await User.find({});
@@ -138,7 +139,7 @@ app.get('/api/leaderboard', async (req, res) => {
   }
 });
 
-// --- 9. NOTIFICATION ROUTES ---
+// --- 10. NOTIFICATION ROUTES ---
 app.get('/api/notifications', firebaseAuth, async (req, res) => {
   const notifs = await Notification.find({ userId: req.dbUser._id.toString() }).sort({ createdAt: -1 }).limit(20);
   res.json(notifs);
@@ -165,7 +166,7 @@ app.post('/api/notifications/nearby', firebaseAuth, async (req, res) => {
   res.json({ ok: true, newNotifs });
 });
 
-// --- 10. GEMS ROUTES ---
+// --- 11. GEMS ROUTES ---
 app.get('/api/gems', async (q, r) => {
   const gems = await Gem.find().sort({ _id: -1 });
   r.json(gems.map(formatGem));
@@ -215,7 +216,7 @@ app.delete('/api/gems/:id', firebaseAuth, async (req, res) => {
   await g.deleteOne(); res.json({ ok: true });
 });
 
-// --- 11. VOTING, RATING & REVIEWS ---
+// --- 12. VOTING, RATING & REVIEWS ---
 app.post('/api/gems/:id/rate', firebaseAuth, async (req, res) => {
   const g = await Gem.findById(req.params.id);
   if (!g) return res.status(404).json({ error: 'Not found' });
@@ -269,4 +270,4 @@ app.post('/api/gems/:id/verify', firebaseAuth, async (req, res) => {
   await g.save(); res.json(formatGem(g));
 });
 
-app.listen(process.env.PORT || 3000, () => console.log('HiddenGems running on port ' + (process.env.PORT || 3000)));
+app.listen(process.env.PORT || 3000, () => console.log('HiddenGems Backend running on port ' + (process.env.PORT || 3000)));

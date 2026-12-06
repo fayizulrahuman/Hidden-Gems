@@ -23,6 +23,9 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 
+// --- API ENDPOINT ---
+const API_BASE = 'https://hidden-gems-4twl.onrender.com'; // YOUR RENDER URL
+
 // App State
 const S={user:null,gems:[],notifications:[],leaderboard:[],loading:true,q:'',tags:[],cat:'',co:'',st:'',di:'',verified:false,safe:false,near:null,radius:25,reg:false,forgot:false,ftags:[]};
 let after=null;
@@ -30,14 +33,14 @@ const dd=g=>S.near?km(S.near.lat,S.near.lng,g.lat,g.lng):null;
 const go=h=>{location.hash===h?render():location.hash=h};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2800)};
 
-// UPDATED: Better API error handling
+// UPDATED: Points to Render
 const api=async(p,o={})=>{
   const fd=o.body instanceof FormData;
   const headers = {...(fd?{}:{'Content-Type':'application/json'})};
   if (auth.currentUser) {
     try { const token = await auth.currentUser.getIdToken(); headers['Authorization'] = 'Bearer ' + token; } catch (e) {}
   }
-  const r=await fetch('/api'+p,{...o,headers,body:o.body&&!fd?JSON.stringify(o.body):o.body});
+  const r=await fetch(API_BASE + '/api'+p,{...o,headers,body:o.body&&!fd?JSON.stringify(o.body):o.body});
   
   const text = await r.text();
   let j = {};
@@ -132,7 +135,6 @@ async function shareGem(id) {
   const g = S.gems.find(x => x.id === id);
   if (!g) return;
   
-  // Try native share first (Only works on HTTPS or localhost)
   if (navigator.share) {
     try { 
       await navigator.share({ 
@@ -142,14 +144,13 @@ async function shareGem(id) {
       }); 
     } catch (e) { console.log('Share canceled'); }
   } else {
-    // Bulletproof fallback for Desktop/HTTP IP testing
     const textarea = document.createElement('textarea');
     textarea.value = window.location.href;
     document.body.appendChild(textarea);
     textarea.select();
     document.execCommand('copy');
     document.body.removeChild(textarea);
-    toast('Link copied!'); // <-- CLEANED UP MESSAGE
+    toast('Link copied!');
   }
 }
 
@@ -173,7 +174,7 @@ async function submitReview(e, id) {
 function authView(){
   if (S.forgot) {
     $('#app').innerHTML = `<form class="auth card" onsubmit="doForgot(event)">
-      <div class="logo logo-d" style="color:#12503a"><img src="/img/my-icon.png" alt="Logo" style="height: 40px; margin-bottom: 5px;"><b>HiddenGems</b><small>— Recover Account —</small></div>
+      <div class="logo logo-d" style="color:#12503a"><img src="img/my-icon.png" alt="Logo" style="height: 40px; margin-bottom: 5px;"><b>HiddenGems</b><small>— Recover Account —</small></div>
       <h2>Forgot Password</h2><p class="mu" style="margin-bottom:15px;">Enter your email to receive a reset link.</p>
       <label>Email</label><input name="email" type="email" required><button class="btn p wide">Send Reset Link</button>
       <div style="text-align:center;margin-top:10px"><button type="button" class="link" onclick="S.forgot=false;authView()">Back to Login</button></div>
@@ -181,7 +182,7 @@ function authView(){
     return;
   }
   $('#app').innerHTML = `<form class="auth card" onsubmit="doAuth(event)">
-    <div class="logo logo-d" style="color:#12503a"><img src="/img/my-icon.png" alt="Logo" style="height: 40px; margin-bottom: 5px;"><b>HiddenGems</b><small>— Explore More —</small></div>
+    <div class="logo logo-d" style="color:#12503a"><img src="img/my-icon.png" alt="Logo" style="height: 40px; margin-bottom: 5px;"><b>HiddenGems</b><small>— Explore More —</small></div>
     <h2>${S.reg?'Create account':'Welcome back'}</h2>
     ${S.reg?'<label>Name</label><input name="name">':''}
     <label>Email</label><input name="email" type="email" required><label>Password</label><input name="password" type="password" required minlength="6">
@@ -214,7 +215,7 @@ function shell(r,body){
   $('#app').innerHTML = `
   <div class="app ${r==='map'?'is-map':''}">
     <aside class="side">
-      <div class="logo"><img src="/img/my-icon.png" alt="Logo" style="height: 40px; margin-bottom: 5px;"><b>HiddenGems</b><small>— Explore More —</small></div>
+      <div class="logo"><img src="img/my-icon.png" alt="Logo" style="height: 40px; margin-bottom: 5px;"><b>HiddenGems</b><small>— Explore More —</small></div>
       ${NAV.map(n=>`<a class="nav ${r===n[0]?'on':''}" href="#/${n[0]}"><i class="fa-solid fa-${n[1]}"></i><span>${n[2]}</span></a>`).join('')}
       <a class="nav out" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i><span>Sign Out</span></a>
     </aside>
@@ -290,7 +291,7 @@ function home(){
   after=paintStats;
   const top=[...S.gems].sort((a,b)=>(b.rating||0)-(a.rating||0)||b.ups.length-a.ups.length).slice(0,4);
   const mockCats = [{i:'tree', n:'Nature'}, {i:'mountain', n:'Adventure'}, {i:'camera', n:'Scenic'}, {i:'paw', n:'Dog-Friendly'}, {i:'gift', n:'Free'}, {i:'wallet', n:'Budget'}, {i:'person-hiking', n:'Hiking'}, {i:'shield', n:'Safe'}];
-  return `<div class="hero" onmouseenter="hsPause=true" onmouseleave="hsPause=false"><img src="/img/my-icon.png" class="mobile-hero-logo" alt="Logo">${hsHTML()}<div class="hero-in"><h1>Discover Hidden Gems Around You</h1><p>Explore. Plan. Experience.</p><div class="mobile-search-container"><form class="hq" onsubmit="event.preventDefault();S.q=this.q.value;go('#/explore')"><i class="fa-solid fa-magnifying-glass"></i><input name="q" placeholder="Search for hidden gems..."></form><button class="loc-btn" onclick="locate()"><i class="fa-solid fa-location-crosshairs"></i></button></div></div>${hsDots()}</div>
+  return `<div class="hero" onmouseenter="hsPause=true" onmouseleave="hsPause=false"><img src="img/my-icon.png" class="mobile-hero-logo" alt="Logo">${hsHTML()}<div class="hero-in"><h1>Discover Hidden Gems Around You</h1><p>Explore. Plan. Experience.</p><div class="mobile-search-container"><form class="hq" onsubmit="event.preventDefault();S.q=this.q.value;go('#/explore')"><i class="fa-solid fa-magnifying-glass"></i><input name="q" placeholder="Search for hidden gems..."></form><button class="loc-btn" onclick="locate()"><i class="fa-solid fa-location-crosshairs"></i></button></div></div>${hsDots()}</div>
   ${statsHTML()}
   <div class="cols"><div><div class="row sp"><h2>Popular Hidden Gems</h2><button class="link" onclick="go('#/explore')">See All →</button></div>
       ${top.length?`<div class="g4 home-slider">${top.map(card).join('')}</div>`:empty('No hidden gems yet','Be the first to share a place.','<button class="btn p" onclick="go(\'#/contribute\')">Add a gem</button>')}
