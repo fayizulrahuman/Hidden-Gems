@@ -1,6 +1,6 @@
 # ⛰️ HiddenGems – Crowdsourced Hidden Gems Explorer
 
-**Live Demo:** [https://hidden-gems-4twl.onrender.com](https://hidden-gems-4twl.onrender.com)
+**Live Demo:** [https://hidden-gems-five-psi.vercel.app](https://hidden-gems-five-psi.vercel.app)
 
 A full-stack, PWA-ready web application to discover, share, and navigate to hidden spots, secret viewpoints, and local gems around the world. Built with a vanilla JavaScript frontend, a Node.js/Express backend, MongoDB, and secured by Firebase Authentication.
 
