@@ -24,7 +24,7 @@ firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 
 // --- API ENDPOINT ---
-const API_BASE = 'https://hidden-gems-4twl.onrender.com'; // YOUR RENDER URL
+const API_BASE = 'https://hidden-gems-backend-ecbm.onrender.com'; // YOUR RENDER URL
 
 // App State
 const S={user:null,gems:[],notifications:[],leaderboard:[],loading:true,q:'',tags:[],cat:'',co:'',st:'',di:'',verified:false,safe:false,near:null,radius:25,reg:false,forgot:false,ftags:[]};
