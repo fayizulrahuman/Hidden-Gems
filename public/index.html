@@ -17,7 +17,32 @@
 <link href="https://unpkg.com/maplibre-gl@5.16.0/dist/maplibre-gl.css" rel="stylesheet" />
 <script src="https://unpkg.com/maplibre-gl@5.16.0/dist/maplibre-gl.js"></script>
 
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="phase1.css">
+
+<style>
+    /* Hidden Gems mobile search fix v18 */
+    #app .hero form.hq input[name="q"] {
+        color: #163b2e !important;
+        -webkit-text-fill-color: #163b2e !important;
+        caret-color: #163b2e !important;
+        background-color: transparent !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        font-size: 16px !important;
+        flex: 1 1 0% !important;
+        min-width: 0 !important;
+        width: 0 !important;
+        height: 100% !important;
+    }
+
+    #app .hero form.hq input[name="q"]::placeholder {
+        color: #78847e !important;
+        -webkit-text-fill-color: #78847e !important;
+        opacity: 1 !important;
+    }
+</style>
+<link rel="stylesheet" href="phase2.css">
 </head><body>
 <div id="app"><div class="boot">Loading HiddenGems…</div></div><div id="toast" hidden></div>
 
@@ -26,5 +51,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 
 <script src="app.js"></script>
+<script src="phase1.js"></script>
+<script src="phase2-core.js"></script>
+<script src="phase2.js"></script>
 <script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js"))</script>
 </body></html>

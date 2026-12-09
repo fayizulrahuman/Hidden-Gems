@@ -229,3 +229,17 @@ body{padding-top:env(safe-area-inset-top)}
 
 ::-webkit-scrollbar { display: none; }
 * { scrollbar-width: none; }
+
+/* Fix invisible home page search text */
+.hq input {
+    color: #163b2e !important;
+    -webkit-text-fill-color: #163b2e !important;
+    caret-color: #163b2e !important;
+    background: transparent !important;
+}
+
+.hq input::placeholder {
+    color: #78847e !important;
+    -webkit-text-fill-color: #78847e !important;
+    opacity: 1;
+}

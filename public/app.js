@@ -24,7 +24,7 @@ firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 
 // --- API ENDPOINT ---
-const API_BASE = 'https://hidden-gems-backend-ecbm.onrender.com'; // YOUR RENDER URL
+const API_BASE = ['localhost','127.0.0.1'].includes(location.hostname) && location.port === '8080' ? 'http://localhost:3000' : 'https://hidden-gems-backend-ecbm.onrender.com'; // Render in production; local backend on port 3000 when frontend is on port 8080
 
 // App State
 const S={user:null,gems:[],notifications:[],leaderboard:[],loading:true,q:'',tags:[],cat:'',co:'',st:'',di:'',verified:false,safe:false,near:null,radius:25,reg:false,forgot:false,ftags:[]};

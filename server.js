@@ -3,7 +3,6 @@ const express = require('express'), path = require('path');
 const mongoose = require('mongoose');
 const multer = require('multer');
 const cloudinary = require('cloudinary').v2;
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const cors = require('cors'); // ADDED CORS
 
 const { initializeApp, cert, getApps } = require('firebase-admin/app');
@@ -40,11 +39,32 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
-const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: { folder: 'hiddengems', allowed_formats: ['jpg', 'png', 'jpeg', 'webp', 'avif'] }
-});
-const upload = multer({ storage: storage, limits: { fileSize: 10 * 1024 * 1024 } });
+// Use the official Cloudinary SDK directly, without the deprecated storage adapter.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+const parseGemPhoto = (req, res, next) => {
+  upload.single('photo')(req, res, (err) => {
+    if (err) return res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({
+      error: err.code === 'LIMIT_FILE_SIZE' ? 'Photo must be 10 MB or smaller' : 'Invalid photo upload'
+    });
+    next();
+  });
+};
+const uploadGemPhoto = (file) => {
+  if (!file) return Promise.resolve('');
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream({
+      folder: 'hiddengems',
+      resource_type: 'image',
+      allowed_formats: ['jpg', 'png', 'jpeg', 'webp', 'avif']
+    }, (err, result) => {
+      if (err) return reject(err);
+      if (!result || !result.secure_url) return reject(new Error('Cloudinary returned no photo URL'));
+      resolve(result.secure_url);
+    });
+    stream.on('error', reject);
+    stream.end(file.buffer);
+  });
+};
 
 // --- 5. DATABASE SCHEMAS ---
 const UserSchema = new mongoose.Schema({
@@ -177,15 +197,16 @@ app.get('/api/stats', async (q, r) => {
   r.json({ spots, explorers: users, photos: gems.filter(g => g.photo).length, rating: rated.length ? Math.round(rated.reduce((a, g) => a + g.rating, 0) / rated.length * 10) / 10 : 0, ratings: rated.reduce((a, g) => a + g.reviews, 0) });
 });
 
-app.post('/api/gems', firebaseAuth, upload.single('photo'), async (req, res) => {
+app.post('/api/gems', firebaseAuth, parseGemPhoto, async (req, res) => {
   try {
     const b = req.body;
     const g = new Gem({
       ...b, lat: +b.lat, lng: +b.lng, authorId: req.dbUser._id, authorName: req.dbUser.name,
       costs: JSON.parse(b.costs || '[]'), tags: JSON.parse(b.tags || '[]'),
       steps: JSON.parse(b.steps || '[]'), safety: JSON.parse(b.safety || '{"lvl":"low","notes":[]}'),
-      photo: req.file ? req.file.path : ''
+      photo: ''
     });
+    if (req.file) g.photo = await uploadGemPhoto(req.file);
     await g.save(); 
     const activeUsers = await User.find({ lastLat: { $exists: true, $ne: null }, lastLng: { $exists: true, $ne: null } });
     activeUsers.forEach(u => {
@@ -193,20 +214,25 @@ app.post('/api/gems', firebaseAuth, upload.single('photo'), async (req, res) => 
       if (getDistanceFromLatLonInKm(g.lat, g.lng, u.lastLat, u.lastLng) <= 20) createNotif(u._id.toString(), 'HiddenGems', 'nearby_alert', g._id, g.title);
     });
     res.json(formatGem(g));
-  } catch (err) { res.status(400).json({ error: 'Invalid data' }); }
+  } catch (err) { res.status(400).json({ error: 'Invalid data or photo upload failed' }); }
 });
 
-app.put('/api/gems/:id', firebaseAuth, upload.single('photo'), async (req, res) => {
-  const g = await Gem.findById(req.params.id);
-  if (!g) return res.status(404).json({ error: 'Not found' });
-  if (g.authorId.toString() !== req.dbUser._id.toString()) return res.status(403).json({ error: 'Only the author can edit this gem' });
-  const b = req.body;
-  Object.assign(g, { ...b, lat: +b.lat, lng: +b.lng, costs: JSON.parse(b.costs || '[]'), tags: JSON.parse(b.tags || '[]'), steps: JSON.parse(b.steps || '[]'), safety: JSON.parse(b.safety || '{"lvl":"low","notes":[]}') });
-  if (req.file) g.photo = req.file.path;
-  await g.save(); 
-  const usersToNotify = await User.find({ $or: [ { favs: g._id.toString() }, { trips: g._id.toString() } ] });
-  usersToNotify.forEach(u => { if (u._id.toString() !== req.dbUser._id.toString()) createNotif(u._id.toString(), 'HiddenGems', 'update', g._id, g.title); });
-  res.json(formatGem(g));
+app.put('/api/gems/:id', firebaseAuth, parseGemPhoto, async (req, res) => {
+  try {
+    const g = await Gem.findById(req.params.id);
+    if (!g) return res.status(404).json({ error: 'Not found' });
+    if (g.authorId.toString() !== req.dbUser._id.toString()) return res.status(403).json({ error: 'Only the author can edit this gem' });
+    const b = req.body;
+    Object.assign(g, { ...b, lat: +b.lat, lng: +b.lng, costs: JSON.parse(b.costs || '[]'), tags: JSON.parse(b.tags || '[]'), steps: JSON.parse(b.steps || '[]'), safety: JSON.parse(b.safety || '{"lvl":"low","notes":[]}') });
+    if (req.file) g.photo = await uploadGemPhoto(req.file);
+    await g.save(); 
+    const usersToNotify = await User.find({ $or: [ { favs: g._id.toString() }, { trips: g._id.toString() } ] });
+    usersToNotify.forEach(u => { if (u._id.toString() !== req.dbUser._id.toString()) createNotif(u._id.toString(), 'HiddenGems', 'update', g._id, g.title); });
+    res.json(formatGem(g));
+  } catch (err) {
+    console.error('Gem update failed:', err.message);
+    res.status(400).json({ error: 'Unable to update gem or upload photo' });
+  }
 });
 
 app.delete('/api/gems/:id', firebaseAuth, async (req, res) => {
@@ -269,5 +295,9 @@ app.post('/api/gems/:id/verify', firebaseAuth, async (req, res) => {
   if (i >= 0) { g.verifs.splice(i, 1); } else { g.verifs.push({ u: uid, n: req.dbUser.name, d: new Date().toISOString().slice(0, 10) }); if (g.authorId.toString() !== uid) { createNotif(g.authorId, req.dbUser.name, 'verify', g._id, g.title); if (g.verifs.length === 3) createNotif(g.authorId, 'HiddenGems', 'milestone_verified', g._id, g.title); } }
   await g.save(); res.json(formatGem(g));
 });
+
+// Additive Phase 1 routes (no changes to existing collections).
+require('./phase1')({app,mongoose,Gem,firebaseAuth});
+require('./phase2-server')({app,mongoose,Gem,firebaseAuth});
 
 app.listen(process.env.PORT || 3000, () => console.log('HiddenGems Backend running on port ' + (process.env.PORT || 3000)));

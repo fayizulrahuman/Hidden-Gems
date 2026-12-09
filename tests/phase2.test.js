@@ -1,0 +1,11 @@
+const test=require('node:test'),assert=require('node:assert/strict'),C=require('../public/phase2-core');const g=(id,lat,lng,lvl='low',cat='Nature')=>({id,lat,lng,cat,safety:{lvl},verifs:[]}),o={lat:8,lng:76};
+test('distance and valid coordinates',()=>{assert.equal(C.distance(o,o),0);assert.equal(C.valid({lat:91,lng:76}),false);assert.ok(Math.abs(C.distance({lat:0,lng:0},{lat:0,lng:1})-111.195)<.1);});
+test('compass bearing east and north',()=>{assert.equal(C.bearing({lat:0,lng:0},{lat:0,lng:1}),90);assert.equal(C.bearing(o,{lat:9,lng:76}),0);});
+test('nearby moderate risk included, high and unknown omitted',()=>{assert.deepEqual(C.nearest(o,[g('a',8.01,76,'moderate'),g('b',8.02,76,'high'),g('c',9,76),g('d',8.02,76,'unknown')],5).map(x=>x.g.id),['a']);});
+test('district progress Kerala aliases and unique visits',()=>{const a=C.districtProgress([{state:'Kerala',district:'Quilon'},{state:'Kerala',district:'Kollam'},{state:'Other',district:'Kannur'}]);assert.equal(a.length,14);assert.deepEqual(a.filter(x=>x.visited).map(x=>x.name),['Kollam']);});
+test('OSM normalize centers, remove unnamed, private, far, duplicate',()=>{const a={type:'node',id:1,lat:8.01,lon:76,tags:{name:'Falls',natural:'waterfall'}};const b={type:'way',id:2,center:{lat:8.02,lon:76},tags:{name:'Park'}};assert.deepEqual(C.osmResults([a,a,b,{...a,id:3,tags:{name:'Private',access:'private'}},{...a,id:4,tags:{}},{...a,id:5,lat:10}],o,10).map(x=>x.id),['node/1','way/2']);});
+test('nearest stop order',()=>assert.deepEqual(C.order(o,[g('far',8.2,76),g('near',8.01,76),g('bad',8,76,'high')]).map(g=>g.id),['near','far']));
+test('trip costs and time',()=>assert.deepEqual(C.estimate({distance:100000,duration:7200},60,2,25,100,150,100),{km:100,minutes:180,cost:800,perPerson:400}));
+test('invalid mileage rejected',()=>assert.throws(()=>C.estimate({distance:100,duration:10},0,1,0,100,0,0)));
+test('week starts Monday local',()=>{const x=C.weekStart(new Date(2026,11,9,12));assert.equal(x.getDay(),1);assert.equal(x.getDate(),7);assert.equal(x.getHours(),0);});
+test('personal recommendation respects safety and saved category',()=>{const a=[g('saved',8,76),g('other',8,76,'low','History'),g('match',8,76,'moderate'),g('unsafe',8,76,'high')];assert.deepEqual(C.recommendations(a,['saved']).map(x=>x.id),['match','other']);});
